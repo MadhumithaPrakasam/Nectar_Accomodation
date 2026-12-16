@@ -1,0 +1,14 @@
+{
+  "name": "havenstaff-accommodation-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Nectar Software Engineer Internship Assessment — Staff Accommodation Management System",
+  "scripts": {
+    "setup": "cd backend && npm install && npm run setup && cd ../frontend && npm install",
+    "test": "npm --prefix backend test",
+    "test:coverage": "npm --prefix backend run test:coverage",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev"
+  }
+}
