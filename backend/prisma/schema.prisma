@@ -1,0 +1,208 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  role         String   @default("RESIDENT") // ADMIN | MANAGER | RESIDENT
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  resident            Resident?
+  createdAllocations  Allocation[]         @relation("AllocationCreator")
+  reportedMaintenance MaintenanceRequest[] @relation("MaintenanceReporter")
+}
+
+model Building {
+  id                   String   @id @default(cuid())
+  code                 String   @unique
+  name                 String
+  address              String
+  genderPolicy         String   @default("MIXED") // MALE_ONLY | FEMALE_ONLY | MIXED
+  distanceToWorksiteKm Float    @default(2.0)
+  amenities            String   @default("[]") // JSON array string
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  floors Floor[]
+}
+
+model Floor {
+  id          String   @id @default(cuid())
+  buildingId  String
+  floorNumber Int
+  label       String
+  createdAt   DateTime @default(now())
+
+  building Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  rooms    Room[]
+
+  @@unique([buildingId, floorNumber])
+}
+
+model Room {
+  id           String   @id @default(cuid())
+  floorId      String
+  roomNumber   String
+  roomType     String   @default("DOUBLE") // SINGLE | DOUBLE | SHARED_4 | STUDIO
+  capacity     Int      @default(2)
+  monthlyRate  Float    @default(600)
+  genderPolicy String   @default("ANY") // MALE | FEMALE | ANY
+  amenities    String   @default("[]") // JSON array string
+  status       String   @default("AVAILABLE") // AVAILABLE | OCCUPIED | UNDER_MAINTENANCE | RESERVED
+  qrToken      String   @unique
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  floor               Floor                @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  beds                Bed[]
+  maintenanceRequests MaintenanceRequest[]
+
+  @@unique([floorId, roomNumber])
+}
+
+model Bed {
+  id        String   @id @default(cuid())
+  roomId    String
+  bedLabel  String
+  status    String   @default("AVAILABLE") // AVAILABLE | OCCUPIED | UNDER_MAINTENANCE | RESERVED
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  room                Room                 @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  allocations         Allocation[]
+  maintenanceRequests MaintenanceRequest[]
+
+  @@unique([roomId, bedLabel])
+}
+
+model Resident {
+  id                String    @id @default(cuid())
+  userId            String?   @unique
+  employeeId        String    @unique
+  fullName          String
+  email             String    @unique
+  phone             String
+  department        String
+  nationality       String
+  gender            String    // MALE | FEMALE
+  shiftTiming       String    @default("DAY") // DAY | NIGHT | ROTATIONAL
+  worksite          String    @default("HQ Campus")
+  contractStartDate DateTime
+  contractEndDate   DateTime
+  visaExpiryDate    DateTime?
+  idExpiryDate      DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  user                User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  allocations         Allocation[]
+  maintenanceRequests MaintenanceRequest[]
+  monthlyCharges      MonthlyCharge[]
+  notifications       Notification[]
+}
+
+model Allocation {
+  id                String    @id @default(cuid())
+  residentId        String
+  bedId             String
+  checkInDate       DateTime
+  checkOutDate      DateTime?
+  status            String    @default("ACTIVE") // ACTIVE | RESERVED | CHECKED_OUT | TRANSFERRED
+  monthlyRent       Float
+  handoverChecklist String    @default("{}") // JSON object string
+  notes             String?
+  createdById       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  resident       Resident        @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  bed            Bed             @relation(fields: [bedId], references: [id], onDelete: Cascade)
+  createdBy      User?           @relation("AllocationCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  monthlyCharges MonthlyCharge[]
+
+  @@index([bedId, status])
+  @@index([residentId, status])
+}
+
+model MaintenanceRequest {
+  id                 String    @id @default(cuid())
+  roomId             String
+  bedId              String?
+  residentId         String?
+  reportedByUserId   String
+  title              String
+  description        String
+  category           String    @default("OTHER") // PLUMBING | ELECTRICAL | HVAC | FURNITURE | CLEANING | OTHER
+  priority           String    @default("MEDIUM") // LOW | MEDIUM | HIGH | URGENT
+  status             String    @default("OPEN") // OPEN | ASSIGNED | IN_PROGRESS | RESOLVED | CLOSED
+  assignedTechnician String?
+  resolutionNotes    String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  resolvedAt         DateTime?
+
+  room           Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  bed            Bed?      @relation(fields: [bedId], references: [id], onDelete: SetNull)
+  resident       Resident? @relation(fields: [residentId], references: [id], onDelete: SetNull)
+  reportedByUser User      @relation("MaintenanceReporter", fields: [reportedByUserId], references: [id], onDelete: Cascade)
+
+  @@index([status, priority])
+}
+
+model MonthlyCharge {
+  id              String   @id @default(cuid())
+  residentId      String
+  allocationId    String
+  billingMonth    String   // YYYY-MM
+  baseMonthlyRate Float
+  daysOccupied    Int
+  daysInMonth     Int
+  proratedRent    Float
+  utilityCharge   Float    @default(0)
+  deductionAmount Float    @default(0)
+  deductionReason String?
+  totalAmount     Float
+  status          String   @default("PENDING") // PENDING | PAID | DEDUCTED_FROM_PAYROLL
+  generatedAt     DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  resident   Resident   @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  allocation Allocation @relation(fields: [allocationId], references: [id], onDelete: Cascade)
+
+  @@unique([allocationId, billingMonth])
+  @@index([billingMonth])
+}
+
+model HiringPlan {
+  id                String   @id @default(cuid())
+  department        String
+  targetMonth       String   // YYYY-MM
+  expectedHeadcount Int
+  notes             String?
+  createdAt         DateTime @default(now())
+}
+
+model Notification {
+  id             String   @id @default(cuid())
+  residentId     String
+  recipientEmail String
+  subject        String
+  body           String
+  type           String   @default("ALLOCATION_CONFIRMED") // ALLOCATION_CONFIRMED | ROOM_TRANSFERRED | CHECKED_OUT
+  deliveryStatus String   @default("INBOX_FALLBACK") // SENT_EMAIL | INBOX_FALLBACK
+  isRead         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  resident Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+
+  @@index([residentId, isRead])
+}
